@@ -35,12 +35,15 @@ signal card_selected(Card)
 signal card_right_clicked(Card)
 signal card_hovered(Card)
 signal card_unhovered(Card)
+signal card_drag_started(Card, Vector2)
+signal card_drag_updated(Card, Vector2)
 signal card_drag_released(Card, Vector2)
 
 var _drag_pointer_down: bool = false
 var _is_dragging: bool = false
 var _drag_start_position: Vector2 = Vector2.ZERO
 var _drag_visual_start_position: Vector2 = Vector2.ZERO
+var _drag_last_pointer_position: Vector2 = Vector2.ZERO
 
 func init(_card_data: CardData, angular_offset: float, connect_combat_signals: bool = false, connect_ui_signals: bool = true):
 	card_data = _card_data
@@ -243,6 +246,20 @@ func _attempt_hand_glow() -> void:
 	if _is_card_in_hand():
 		set_card_glow(_glow_validation())
 
+func is_dragging() -> bool:
+	return _is_dragging
+
+
+func get_center_global_position() -> Vector2:
+	if is_instance_valid(pivot):
+		return pivot.global_position
+	return global_position + size * 0.5
+
+
+func _screen_to_canvas(screen_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+
+
 func _on_button_gui_input(event: InputEvent):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -250,14 +267,15 @@ func _on_button_gui_input(event: InputEvent):
 		else:
 			_finish_drag_pointer(get_global_mouse_position())
 	if event is InputEventScreenTouch:
+		var canvas_pos: Vector2 = _screen_to_canvas(event.position)
 		if event.pressed:
-			_start_drag_pointer(event.position)
+			_start_drag_pointer(canvas_pos)
 		else:
-			_finish_drag_pointer(event.position)
+			_finish_drag_pointer(canvas_pos)
 	if _drag_pointer_down and event is InputEventMouseMotion:
 		_update_drag_pointer(get_global_mouse_position())
 	if _drag_pointer_down and event is InputEventScreenDrag:
-		_update_drag_pointer(event.position)
+		_update_drag_pointer(_screen_to_canvas(event.position))
 	if event.is_action_pressed("right_click"):
 		card_right_clicked.emit(self)
 
@@ -265,23 +283,32 @@ func _start_drag_pointer(pointer_position: Vector2) -> void:
 	_drag_pointer_down = true
 	_is_dragging = false
 	_drag_start_position = pointer_position
-	_drag_visual_start_position = global_position
+	_drag_last_pointer_position = pointer_position
+	_drag_visual_start_position = pivot.global_position
 
 func _finish_drag_pointer(pointer_position: Vector2) -> void:
-	if _is_dragging:
+	var was_dragging: bool = _is_dragging
+	_drag_pointer_down = false
+	_is_dragging = false
+	if was_dragging:
 		card_drag_released.emit(self, pointer_position)
 	else:
 		card_selected.emit(self)
-	_drag_pointer_down = false
-	_is_dragging = false
-	global_position = _drag_visual_start_position
 
 func _update_drag_pointer(pointer_position: Vector2) -> void:
 	if not _is_dragging and pointer_position.distance_to(_drag_start_position) >= DRAG_START_DISTANCE:
 		_is_dragging = true
 		z_index = 100
+		card_drag_started.emit(self, pointer_position)
 	if _is_dragging:
-		global_position = _drag_visual_start_position + pointer_position - _drag_start_position
+		var delta_x: float = pointer_position.x - _drag_last_pointer_position.x
+		_drag_last_pointer_position = pointer_position
+		# 指向性卡牌拖拽时由 Hand + TargetingArrow 接管（卡牌悬停抬起并拉出瞄准弧线），
+		# 非指向性卡牌则平滑跟手并随拖动速度微倾。
+		if card_data == null or not card_data.card_requires_target or not can_play_card():
+			pivot.global_position = _drag_visual_start_position + pointer_position - _drag_start_position
+			pivot.rotation_degrees = lerpf(pivot.rotation_degrees, clampf(delta_x * 0.85, -18.0, 18.0), 0.35)
+		card_drag_updated.emit(self, pointer_position)
 
 func _on_mouse_entered():
 	keyword_timer.start(KEYWORD_HOVER_DELAY)

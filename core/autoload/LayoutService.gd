@@ -77,31 +77,43 @@ func _fit_run_screen(run_screen: Control, viewport_size: Vector2) -> void:
 	_fit_card_grid(run_screen.get_node_or_null("CardSelectionOverlay/ScrollContainer/MarginContainer/CardContainer") as GridContainer, viewport_size)
 	_fit_card_grid(run_screen.get_node_or_null("Map/ScrollContainer/LocationContainer") as GridContainer, viewport_size)
 
-func _fit_combat_screen(combat: Control, viewport_size: Vector2) -> void:
+func _fit_combat_screen(combat: Control, _viewport_size: Vector2) -> void:
 	if not combat:
 		return
 	_fill_rect(combat)
-	var battle_layout := combat.get_node_or_null("BattleLayout") as Control
+	# BattleLayout 是 VBoxContainer，必须通过容器属性（最小尺寸/拉伸比例）控制分区，
+	# 不能直接覆盖子节点的 position/size，否则每帧都会和 VBoxContainer 打架。
+	var battle_layout := combat.get_node_or_null("BattleLayout") as VBoxContainer
 	if battle_layout:
-		_fill_rect(battle_layout)
+		battle_layout.set_anchors_preset(Control.PRESET_FULL_RECT)
+		battle_layout.offset_left = 12.0
+		battle_layout.offset_top = 12.0
+		battle_layout.offset_right = -12.0
+		battle_layout.offset_bottom = -16.0
+		battle_layout.add_theme_constant_override("separation", 8)
 	var top_bar := combat.get_node_or_null("BattleLayout/TopBar") as Control
 	if top_bar:
-		_fit_node_rect(top_bar, SCREEN_MARGIN, 12.0, viewport_size.x - SCREEN_MARGIN, 72.0)
-	var enemy_zone := combat.get_node_or_null("BattleLayout/EnemyZone") as Control
+		top_bar.custom_minimum_size = Vector2(0.0, 64.0)
+		top_bar.size_flags_vertical = Control.SIZE_FILL
+	var enemy_zone := combat.get_node_or_null("BattleLayout/EnemyZone") as VBoxContainer
 	if enemy_zone:
-		_fit_node_rect(enemy_zone, SCREEN_MARGIN, 80.0, viewport_size.x - SCREEN_MARGIN, viewport_size.y * 0.58)
-	var player_stats := combat.get_node_or_null("BattleLayout/PlayerStatsBar") as Control
+		enemy_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		enemy_zone.size_flags_stretch_ratio = 5.5
+		enemy_zone.add_theme_constant_override("separation", 16)
+	var player_stats := combat.get_node_or_null("BattleLayout/PlayerStatsBar") as BoxContainer
 	if player_stats:
-		_fit_node_rect(player_stats, SCREEN_MARGIN, viewport_size.y * 0.58, viewport_size.x - SCREEN_MARGIN, viewport_size.y * 0.64)
+		player_stats.custom_minimum_size = Vector2(0.0, 52.0)
+		player_stats.size_flags_vertical = Control.SIZE_FILL
+		player_stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	var hand_zone := combat.get_node_or_null("BattleLayout/HandZone") as Control
 	if hand_zone:
-		_fit_node_rect(hand_zone, SCREEN_MARGIN, viewport_size.y * 0.64, viewport_size.x - SCREEN_MARGIN, viewport_size.y - 104.0)
+		hand_zone.custom_minimum_size = Vector2(0.0, 260.0)
+		hand_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hand_zone.size_flags_stretch_ratio = 3.0
 	var bottom_bar := combat.get_node_or_null("BattleLayout/BottomBar") as Control
 	if bottom_bar:
-		_fit_node_rect(bottom_bar, SCREEN_MARGIN, viewport_size.y - 92.0, viewport_size.x - SCREEN_MARGIN, viewport_size.y - 16.0)
-	var hand := combat.get_node_or_null("BattleLayout/HandZone/Hand") as Control
-	if hand:
-		_fit_node_rect(hand, 0.0, 0.0, max(0.0, viewport_size.x - SCREEN_MARGIN * 2.0), max(0.0, viewport_size.y * 0.24))
+		bottom_bar.custom_minimum_size = Vector2(0.0, 76.0)
+		bottom_bar.size_flags_vertical = Control.SIZE_FILL
 
 func _fit_main_menu(main_menu: Control, viewport_size: Vector2) -> void:
 	if not main_menu:

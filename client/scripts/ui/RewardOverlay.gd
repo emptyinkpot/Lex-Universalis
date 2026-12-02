@@ -202,15 +202,19 @@ func _on_chest_opened():
 	populate_reward_display()
 
 func _on_continue_button_up():
+	visible = false
+	clear_rewards()
 	# increment the act and potentially generate a new one
 	if Global.is_end_of_act():
 		if not Global.is_end_of_run():
 			ActionGenerator.generate_next_act()
-	
+
 	if not Global.is_end_of_run():
+		Global.player_data.player_values["location_completed"] = true
+		FileLoader.autosave()
+		map.can_travel = true
 		map.show_map()
 	else:
-		visible = false
 		Signals.run_victory.emit()
 
 func _on_map_location_selected(_location_data: LocationData):

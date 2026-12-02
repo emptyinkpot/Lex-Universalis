@@ -29,8 +29,8 @@ func perform_action() -> void:
 		var location_non_combat_event_rate: float = action_interceptor_processor.get_shadowed_action_values("location_non_combat_event_rate", 0.3) # how often locations will be a non combat event
 		
 		var generate_start_node: bool = act_number == 1
-		const MIDDLE: int = 280
-		const GRID_SPACING: int = 100	# distance between locations
+		const MIDDLE: int = 310
+		const GRID_SPACING: int = 108	# distance between locations
 		var BOTTOM: int = (floors_per_act + 1) * GRID_SPACING
 		
 		var MIDDLE_INDEX: int = (locations_per_floor - 1) / 2
@@ -64,8 +64,8 @@ func perform_action() -> void:
 			starting_location.location_floor = floor_counter
 			# assign a type
 			starting_location.location_type = LocationData.LOCATION_TYPES.STARTING
-			# assign a random event
-			starting_location.location_event_object_id = "event_act_1_easy_combat_1"
+			# 起点不绑定战斗事件，由 RunStartOptions 或直接进入地图处理
+			starting_location.location_event_object_id = ""
 			# add node to layer
 			starting_floor.append(starting_location)
 			floors.append(starting_floor)
@@ -104,15 +104,14 @@ func perform_action() -> void:
 				location.location_position = location_position
 				location.location_floor = floor_counter
 				
-				if k == 4:
+				var fallback_hard_pool: String = act_data.act_hard_combat_event_pool_object_id if act_data.act_hard_combat_event_pool_object_id != "" else act_data.act_easy_combat_event_pool_object_id
+				if k == 4 and act_data.act_miniboss_event_pool_object_id != "":
 					location.location_type = LocationData.LOCATION_TYPES.MINIBOSS
 					location.location_event_pool_object_id = act_data.act_miniboss_event_pool_object_id
-				elif k == 6:
+				elif k == 6 and not Global._id_to_rest_action_data.is_empty():
 					location.location_type = LocationData.LOCATION_TYPES.REST_SITE
-					#location.location_event_object_id = "event_act_1_easy_combat_1"
-				elif k == 5:
+				elif k == 5 and not Global._id_to_artifact_data.is_empty():
 					location.location_type = LocationData.LOCATION_TYPES.TREASURE
-					# location.location_event_object_id = "event_act_1_easy_combat_1"
 					location.location_event_pool_object_id = act_data.act_easy_combat_event_pool_object_id
 				elif k == 3:
 					location.location_type = LocationData.LOCATION_TYPES.SHOP
@@ -121,17 +120,17 @@ func perform_action() -> void:
 					location.location_type = LocationData.LOCATION_TYPES.COMBAT
 					location.location_event_pool_object_id = act_data.act_easy_combat_event_pool_object_id
 				else:
-					# hard pool
+					# hard pool (fallback when miniboss/rest/treasure pools are empty)
 					location.location_type = LocationData.LOCATION_TYPES.COMBAT
-					location.location_event_pool_object_id = act_data.act_hard_combat_event_pool_object_id
-				
+					location.location_event_pool_object_id = fallback_hard_pool
+
 				# randomly obfuscate some location types
 				if [LocationData.LOCATION_TYPES.TREASURE, LocationData.LOCATION_TYPES.COMBAT].has(location.location_type):
 					if rng_world_generation.randf() < location_obfuscation_rate:
 						location.location_obfuscated = true
-				
-				# randomly convert some to dialogue events
-				if [LocationData.LOCATION_TYPES.COMBAT].has(location.location_type):
+
+				# randomly convert some to dialogue events only when a non-combat pool exists
+				if act_data.act_non_combat_event_pool_object_id != "" and [LocationData.LOCATION_TYPES.COMBAT].has(location.location_type):
 					if rng_world_generation.randf() < location_non_combat_event_rate:
 						location.location_obfuscated = true
 						location.location_type = LocationData.LOCATION_TYPES.EVENT

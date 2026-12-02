@@ -107,10 +107,22 @@ func _on_run_ended():
 
 func _on_map_location_selected(location_data: LocationData):
 	# determine what to do when the player visits a new location
+	if location_data == null:
+		return
 	var location_type: int = location_data.location_type
 
 	visible = false
+	if Global.player_data.player_values.get("location_completed", false):
+		return
+
 	match location_type:
 		LocationData.LOCATION_TYPES.STARTING:
 			populate_run_start_options()
-			visible = true
+			if starting_option_container.get_child_count() > 0:
+				visible = true
+			else:
+				# 当前模组没有配置开局选项时直接进入地图选路，避免卡在空白弹窗。
+				Global.player_data.player_values["location_completed"] = true
+				FileLoader.autosave()
+				map.can_travel = true
+				map.show_map()

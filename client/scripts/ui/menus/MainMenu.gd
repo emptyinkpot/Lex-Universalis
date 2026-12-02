@@ -16,9 +16,10 @@ func _ready():
 	new_run_button.button_up.connect(_on_new_run_button_up)
 	codex_button.button_up.connect(_on_codex_button_up)
 	exit_button.button_up.connect(_on_exit_button_up)
-	
+	settings_button.visible = false
+
 	Signals.run_ended.connect(_on_run_ended)
-	
+
 	update_continue_button_visibility()
 
 func _on_continue_button_up():
@@ -44,7 +45,6 @@ func update_continue_button_visibility() -> void:
 	new_run_button.visible = not has_save_file
 
 func _on_run_ended():
-	# go back to tile screen on abandoned run, but not failed run
-	var has_save_file: bool = FileLoader.has_save_file()
-	visible = has_save_file
+	# 无论胜利、失败还是放弃，返回标题页时都保持主菜单可见并刷新按钮状态。
+	visible = true
 	update_continue_button_visibility()

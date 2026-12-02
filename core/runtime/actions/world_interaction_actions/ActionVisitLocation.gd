@@ -10,6 +10,7 @@ func perform_action() -> void:
 		
 		# set player location to new location
 		Global.player_data.player_location_id = location_id
+		Global.player_data.player_values["location_completed"] = false
 		# null out shop data
 		Global.player_data.player_shop_data = null
 		

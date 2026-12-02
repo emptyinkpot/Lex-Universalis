@@ -25,6 +25,9 @@ var current_card_pick_action: ActionBasePickCards = null	# an action currently r
 @onready var background_button: TextureButton = $%BackgroundButton
 @onready var select_target_label: Label = $%SelectTargetLabel
 var current_selected_card: Card = null	# used for cards with targeting
+var _dragging_card: Card = null
+var _drag_hovered_enemy: Enemy = null
+var _card_tweens: Dictionary = {}
 
 ### Card Play Queue
 var card_play_queue: Array[CardPlayRequest] = []	# array of cards to play
@@ -46,11 +49,11 @@ var card_data_to_hand_card: Dictionary[CardData, Card] = {} # maps a CardData ob
 ### Card Positions and Rotations
 # Curve controlling card index in hand to its rotation
 @export var hand_card_rotation_curve: Curve = preload("res://assets/curves/hand_rotation_curve.tres")
-const HAND_CARD_ROTATION_CURVE_MULTIPLIER: float = 0.0 # multiplies the curve sampling (0 = flat row, no fan)
+const HAND_CARD_ROTATION_CURVE_MULTIPLIER: float = 5.0 # 竖屏轻度扇形倾角
 
 # Curve controlling card index in hand to its y offset
 @export var hand_card_y_offset_curve: Curve = preload("res://assets/curves/hand_y_curve.tres")
-const HAND_CARD_Y_OFFSET_CURVE_MULTIPLIER: float = 0.0 # multiplies the curve sampling (0 = flat row)
+const HAND_CARD_Y_OFFSET_CURVE_MULTIPLIER: float = 16.0 # 竖屏轻度弧形高度差
 
 const CARD_WIDTH: float = 144.0 # how big the Card asset is. NOTE: Update this if you update Card's size at all
 const CARD_SEPERATION_WIDTH: float = CARD_WIDTH * .75 # how far apart each card should be from one another. Generally between .5 to 1X the card width
@@ -60,7 +63,8 @@ var middle: float = 0.0 # recalculated in tween_hand based on current container 
 
 # y offsets for when the player hovers over a card
 const CARD_UNHOVERED_HEIGHT = 0.0
-const CARD_HOVERED_HEIGHT = -30
+const CARD_HOVERED_HEIGHT = -42.0
+const CARD_TARGETING_LIFT_Y = -72.0
 
 const CARD_PICK_POSITIONS: Array = [
 	[0.0],
@@ -74,7 +78,7 @@ const CARD_PICK_POSITIONS: Array = [
 	[-2.75, -2.25, -1.5, -0.75, 0.0, 0.75 ,1.5, 2.25, 2.75],
 	[-3.25, -2.75, -2.25, -1.5, -0.75, 0.75 ,1.5, 2.25, 2.75, 3.25],
 ]
-const CARD_PICK_Y_OFFSET = -400 # Where picked cards in hand appear relative to the Hand container
+const CARD_PICK_Y_OFFSET = -220 # Where picked cards in hand appear relative to the Hand container
 
 
 func _ready():
@@ -108,6 +112,19 @@ func _ready():
 	confirm_pick_button.button_up.connect(_on_confirm_pick_button_up)
 	
 	background_button.button_up.connect(_on_background_button_up)
+	if is_instance_valid(hand_size_exceeded_rect):
+		hand_size_exceeded_rect.visible = false
+
+
+func _process(_delta: float) -> void:
+	# 点击选目标模式下，让贝塞尔瞄准线和敌人高亮实时跟随鼠标。
+	if current_selected_card != null and _dragging_card == null:
+		if not is_instance_valid(current_selected_card):
+			_cancel_targeting()
+			return
+		var pointer_pos: Vector2 = get_global_mouse_position()
+		var hovered_enemy: Enemy = _find_enemy_at_global_pos(pointer_pos)
+		_update_targeting_visuals(current_selected_card, pointer_pos, hovered_enemy)
 	
 ## Recalculates the transforms of Card objects in hand and tweens them to their new positions.
 func tween_hand():
@@ -174,26 +191,55 @@ func tween_hand():
 			new_rot = 0
 			pick_index += 1
 		
-		# interpolate card to new position and rotation
-		var tween: Tween = create_tween()
-		tween.tween_property(card.pivot, "position", new_position, CARD_TWEEN_TIME)
-		var tween_2: Tween = create_tween()
-		tween_2.tween_property(card.pivot, "rotation_degrees", new_rot, CARD_TWEEN_TIME)
+		# 正在拖动或瞄准的牌暂不拉回，避免和交互打架
+		if card == _dragging_card or card == current_selected_card:
+			continue
+
+		card.set_meta("hand_rest_pos", new_position)
+		card.set_meta("hand_rest_rot", new_rot)
+		_tween_card_transform(card, new_position, new_rot, Vector2.ONE, CARD_TWEEN_TIME)
+
+
+func _tween_card_transform(card: Card, target_pos: Vector2, target_rot: float, target_scale: Vector2, duration: float) -> void:
+	if not is_instance_valid(card) or not is_instance_valid(card.pivot):
+		return
+	var prev_tween: Tween = _card_tweens.get(card, null)
+	if prev_tween and prev_tween.is_valid():
+		prev_tween.kill()
+	var tw: Tween = create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card.pivot, "position", target_pos, duration)
+	tw.tween_property(card.pivot, "rotation_degrees", target_rot, duration)
+	tw.tween_property(card.pivot, "scale", target_scale, duration)
+	_card_tweens[card] = tw
 
 
 func _on_card_hovered(card: Card):
-	for child in get_children():
+	if _dragging_card != null or current_selected_card != null:
+		return
+	for child in get_player_hand_cards():
+		if not is_instance_valid(child):
+			continue
+		var rest_pos: Vector2 = child.get_meta("hand_rest_pos", child.pivot.position)
+		var rest_rot: float = child.get_meta("hand_rest_rot", 0.0)
 		if card == child:
-			child.position.y = CARD_HOVERED_HEIGHT
-			child.z_index = 1
+			child.z_index = 20
+			_tween_card_transform(child, rest_pos + Vector2(0.0, CARD_HOVERED_HEIGHT), 0.0, Vector2(1.12, 1.12), 0.12)
 		else:
-			child.position.y = CARD_UNHOVERED_HEIGHT
 			child.z_index = 0
+			_tween_card_transform(child, rest_pos, rest_rot, Vector2.ONE, 0.14)
 
 func _on_card_unhovered(_card: Card):
-	for child in get_children():
-		child.position.y = CARD_UNHOVERED_HEIGHT
+	if _dragging_card != null or current_selected_card != null:
+		return
+	for child in get_player_hand_cards():
+		if not is_instance_valid(child):
+			continue
+		var rest_pos: Vector2 = child.get_meta("hand_rest_pos", child.pivot.position)
+		var rest_rot: float = child.get_meta("hand_rest_rot", 0.0)
 		child.z_index = 0
+		_tween_card_transform(child, rest_pos, rest_rot, Vector2.ONE, 0.14)
 
 func _on_card_selected(card: Card):
 	# card clicked, attempt to do something with it
@@ -204,15 +250,158 @@ func _on_card_selected(card: Card):
 		### picking
 		attempt_pick_card(card)
 
+
+func _on_card_drag_started(card: Card, pointer_position: Vector2) -> void:
+	if current_card_pick_action != null:
+		return
+	_cancel_targeting()
+	_dragging_card = card
+	_drag_hovered_enemy = null
+	card.z_index = 100
+	if _can_manual_play_card(card) and card.card_data.card_requires_target:
+		# 指向性卡牌：抬起停靠在手牌上方并拉出贝塞尔瞄准线
+		var rest_pos: Vector2 = card.get_meta("hand_rest_pos", card.pivot.position)
+		_tween_card_transform(card, rest_pos + Vector2(0.0, CARD_TARGETING_LIFT_Y), 0.0, Vector2(1.14, 1.14), 0.12)
+		var enemy: Enemy = _find_enemy_at_global_pos(pointer_position)
+		_update_targeting_visuals(card, pointer_position, enemy)
+	else:
+		var tw: Tween = create_tween()
+		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card.pivot, "scale", Vector2(1.08, 1.08), 0.1)
+
+
+func _on_card_drag_updated(card: Card, pointer_position: Vector2) -> void:
+	if card != _dragging_card or current_card_pick_action != null:
+		return
+	if _can_manual_play_card(card) and card.card_data.card_requires_target:
+		var enemy: Enemy = _find_enemy_at_global_pos(pointer_position)
+		_update_targeting_visuals(card, pointer_position, enemy)
+	else:
+		var play_line_y: float = _get_play_line_y()
+		var over_line: bool = pointer_position.y <= play_line_y and _can_manual_play_card(card)
+		card.set_card_glow(over_line or card._glow_validation())
+
+
 func _on_card_drag_released(card: Card, release_position: Vector2) -> void:
+	var released_dragging: bool = (_dragging_card == card)
+	_dragging_card = null
 	if current_card_pick_action != null:
 		attempt_pick_card(card)
 		tween_hand()
 		return
-	var play_line_y: float = global_position.y - max(160.0, size.y * 0.75)
-	if release_position.y <= play_line_y:
-		_try_play_or_prompt_card(card)
+
+	var card_origin: Vector2 = card.get_center_global_position()
+	if released_dragging and _can_manual_play_card(card) and card.card_data.card_requires_target:
+		var target_enemy: Enemy = _find_enemy_at_global_pos(release_position)
+		if target_enemy == null:
+			target_enemy = _drag_hovered_enemy
+		_clear_targeting_visuals()
+		if is_instance_valid(target_enemy) and target_enemy.is_alive():
+			_play_targeted_card(card, target_enemy, card_origin)
+			card.z_index = 0
+			tween_hand()
+			return
+		# 未落在敌人上则平滑弹回手牌
+		card.update_card_display(null)
+		card.z_index = 0
+		tween_hand()
+		return
+
+	_clear_targeting_visuals()
+	var play_line_y: float = _get_play_line_y()
+	if release_position.y <= play_line_y and _can_manual_play_card(card):
+		if card.card_data.card_requires_target:
+			current_selected_card = card
+			_prompt_target(card)
+		else:
+			_emit_cast_streak(card, card_origin, null)
+			_queue_card_without_target(card)
+	card.z_index = 0
 	tween_hand()
+
+
+func _get_play_line_y() -> float:
+	return global_position.y - 40.0
+
+
+func _can_manual_play_card(card: Card) -> bool:
+	if hand_disabled or performing_card_right_click:
+		return false
+	if not is_instance_valid(card) or not card.can_play_card():
+		return false
+	for card_play_request in card_play_queue:
+		if card_play_request.card_data == card.card_data:
+			return false
+	return true
+
+
+func _find_enemy_at_global_pos(global_pos: Vector2) -> Enemy:
+	var best_enemy: Enemy = null
+	var best_dist: float = INF
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Enemy
+		if not is_instance_valid(enemy) or not enemy.is_alive() or not enemy.visible:
+			continue
+		var hit_rect: Rect2 = enemy.selection_button.get_global_rect().grow(28.0) if is_instance_valid(enemy.selection_button) else enemy.get_global_rect().grow(24.0)
+		if hit_rect.has_point(global_pos):
+			var d: float = enemy.sprite.global_position.distance_to(global_pos) if is_instance_valid(enemy.sprite) else enemy.global_position.distance_to(global_pos)
+			if d < best_dist:
+				best_dist = d
+				best_enemy = enemy
+	return best_enemy
+
+
+func _update_targeting_visuals(card: Card, pointer_global: Vector2, hovered_enemy: Enemy) -> void:
+	if _drag_hovered_enemy != hovered_enemy:
+		_drag_hovered_enemy = hovered_enemy
+		if is_instance_valid(card):
+			card.update_card_display(hovered_enemy)
+		if is_instance_valid(combat) and is_instance_valid(combat.vfx_controller):
+			combat.vfx_controller.set_enemy_target_highlight(hovered_enemy)
+	if is_instance_valid(combat) and is_instance_valid(combat.targeting_arrow):
+		combat.targeting_arrow.update_targeting(card.get_center_global_position(), pointer_global, hovered_enemy)
+
+
+func _clear_targeting_visuals() -> void:
+	_drag_hovered_enemy = null
+	if is_instance_valid(combat) and is_instance_valid(combat.targeting_arrow):
+		combat.targeting_arrow.end_targeting()
+	if is_instance_valid(combat) and is_instance_valid(combat.vfx_controller):
+		combat.vfx_controller.clear_enemy_target_highlight()
+
+
+func _cancel_targeting() -> void:
+	if is_instance_valid(current_selected_card):
+		current_selected_card.update_card_display(null)
+		current_selected_card.z_index = 0
+	current_selected_card = null
+	_unprompt_target()
+	_clear_targeting_visuals()
+
+
+func _play_targeted_card(card: Card, enemy: Enemy, origin_global: Vector2) -> void:
+	_emit_cast_streak(card, origin_global, enemy)
+	var card_play_request: CardPlayRequest = CardPlayRequest.new()
+	card_play_request.card_data = card.card_data
+	card_play_request.selected_target = enemy
+	card_play_request.card_values = card.card_data.card_values.duplicate(true)
+	add_card_to_play_queue(card_play_request, true, false)
+
+
+func _emit_cast_streak(card: Card, origin_global: Vector2, target_enemy: Enemy) -> void:
+	if not is_instance_valid(combat) or not is_instance_valid(combat.vfx_controller):
+		return
+	var accent: Color = Color(1.0, 0.42, 0.28, 1.0)
+	if card.card_data.card_type == CardData.CARD_TYPES.SKILL:
+		accent = Color(0.36, 0.78, 1.0, 1.0)
+	elif card.card_data.card_type == CardData.CARD_TYPES.POWER:
+		accent = Color(1.0, 0.84, 0.34, 1.0)
+	var dest_global: Vector2 = origin_global + Vector2(0.0, -240.0)
+	if is_instance_valid(target_enemy) and is_instance_valid(target_enemy.sprite):
+		dest_global = target_enemy.sprite.global_position
+	elif is_instance_valid(player) and is_instance_valid(player.sprite):
+		dest_global = player.sprite.global_position
+	combat.vfx_controller.play_card_cast_streak(origin_global, dest_global, accent)
 
 func _try_play_or_prompt_card(card: Card) -> void:
 	### playing
@@ -249,8 +438,7 @@ func _queue_card_without_target(card: Card) -> void:
 	_unprompt_target()
 		
 func _on_card_right_clicked(card: Card):
-	current_selected_card = null
-	_unprompt_target()
+	_cancel_targeting()
 	if ActionHandler.actions_being_performed:
 		return # cannot right click while actions happening
 	if hand_disabled:
@@ -262,29 +450,32 @@ func _on_card_right_clicked(card: Card):
 ### Targeting
 
 func _on_background_button_up():
-	current_selected_card = null
-	_unprompt_target()
+	_cancel_targeting()
+	tween_hand()
 
 func _on_enemy_clicked(enemy: Enemy):
 	if current_selected_card != null:
-		_unprompt_target()
-		
-		# generate the card play request and enqueue it
-		var card_play_request: CardPlayRequest = CardPlayRequest.new()
-		card_play_request.card_data = current_selected_card.card_data
-		card_play_request.selected_target = enemy
-		card_play_request.card_values = current_selected_card.card_data.card_values.duplicate(true)	# copy the card's values into the card play request
-	
-		
-		add_card_to_play_queue(card_play_request, true, false)
+		var selected: Card = current_selected_card
+		var origin: Vector2 = selected.get_center_global_position()
 		current_selected_card = null
+		_unprompt_target()
+		_clear_targeting_visuals()
+		selected.z_index = 0
+		_play_targeted_card(selected, enemy, origin)
+		tween_hand()
 
 func _on_enemy_hovered(enemy: Enemy):
 	if current_selected_card != null:
 		current_selected_card.update_card_display(enemy)
 
-func _prompt_target(_card: Card):
+func _prompt_target(card: Card):
 	select_target_label.visible = true
+	if is_instance_valid(card):
+		card.z_index = 100
+		var rest_pos: Vector2 = card.get_meta("hand_rest_pos", card.pivot.position)
+		_tween_card_transform(card, rest_pos + Vector2(0.0, CARD_TARGETING_LIFT_Y), 0.0, Vector2(1.14, 1.14), 0.12)
+		var pointer_pos: Vector2 = get_global_mouse_position()
+		_update_targeting_visuals(card, pointer_pos, _find_enemy_at_global_pos(pointer_pos))
 
 func _unprompt_target():
 	select_target_label.visible = false
@@ -612,6 +803,8 @@ func draw_cards(card_number: int, hand_card_count_max: int = PlayerData.PLAYER_D
 		card.card_unhovered.connect(_on_card_unhovered)
 		card.card_selected.connect(_on_card_selected)
 		card.card_right_clicked.connect(_on_card_right_clicked)
+		card.card_drag_started.connect(_on_card_drag_started)
+		card.card_drag_updated.connect(_on_card_drag_updated)
 		card.card_drag_released.connect(_on_card_drag_released)
 		
 		# generate fake card request
@@ -683,6 +876,8 @@ func add_cards_to_hand(cards: Array[CardData], hand_card_count_max: int = Player
 				card.card_unhovered.connect(_on_card_unhovered)
 				card.card_selected.connect(_on_card_selected)
 				card.card_right_clicked.connect(_on_card_right_clicked)
+				card.card_drag_started.connect(_on_card_drag_started)
+				card.card_drag_updated.connect(_on_card_drag_updated)
 				card.card_drag_released.connect(_on_card_drag_released)
 			else:
 				discarded_cards.append(card_data)

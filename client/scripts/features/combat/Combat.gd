@@ -2,6 +2,11 @@
 extends Control
 
 const CombatEndTurnScript = preload("res://client/scripts/features/combat/CombatEndTurn.gd")
+const CombatVfxControllerScript = preload("res://client/vfx/CombatVfxController.gd")
+const TargetingArrowScript = preload("res://client/vfx/TargetingArrow.gd")
+
+var vfx_controller: CombatVfxControllerScript = null
+var targeting_arrow: TargetingArrowScript = null
 
 @onready var money_label: Label = %MoneyLabel
 @onready var health_label: Label = %HealthLabel
@@ -72,15 +77,32 @@ func _ready():
 	
 	Signals.map_location_selected.connect(_on_map_location_selected)
 
+	vfx_controller = CombatVfxControllerScript.new()
+	vfx_controller.name = "CombatVfxController"
+	add_child(vfx_controller)
+	var battle_layout := get_node_or_null("BattleLayout") as Control
+	vfx_controller.setup(battle_layout)
+
+	targeting_arrow = TargetingArrowScript.new()
+	targeting_arrow.name = "TargetingArrow"
+	add_child(targeting_arrow)
+
 func _on_map_location_selected(location_data: LocationData):
 	# determine what to do when the player visits a new location
+	if location_data == null:
+		return
 	var location_type: int = location_data.location_type
-	
+
 	chest.visible = false
 	shop.visible = false
-	
+
 	set_combat_display_visibility(false)
-	
+
+	# 读档恢复时如果当前节点已经完成，直接交给地图选下一格，不重复开战。
+	if Global.player_data.player_values.get("location_completed", false):
+		_update_background()
+		return
+
 	match location_type:
 		LocationData.LOCATION_TYPES.COMBAT, LocationData.LOCATION_TYPES.MINIBOSS, LocationData.LOCATION_TYPES.BOSS:
 			ActionGenerator.generate_combat_start("") # emit empty event to get location's combat event
@@ -88,7 +110,7 @@ func _on_map_location_selected(location_data: LocationData):
 			chest.visible = true
 		LocationData.LOCATION_TYPES.SHOP:
 			shop.visible = true
-	
+
 	_update_background()
 
 func update_combat_display():
@@ -108,16 +130,16 @@ func _update_background() -> void:
 	var location_data: LocationData = Global.get_player_location_data()
 	
 	# act background
-	if act_data.act_background_texture_path != "":
+	if act_data != null and act_data.act_background_texture_path != "":
 		background_texture_path = act_data.act_background_texture_path
 	# location background
-	if location_data.location_background_texture_path != "":
+	if location_data != null and location_data.location_background_texture_path != "":
 		background_texture_path = location_data.location_background_texture_path
 	# event background
-	var location_event_object_id: String = location_data.get_location_event_object_id()
+	var location_event_object_id: String = location_data.get_location_event_object_id() if location_data != null else ""
 	if location_event_object_id != "":
 		var event_data: EventData = Global.get_event_data(location_event_object_id)
-		if event_data.event_background_texture_path != "":
+		if event_data != null and event_data.event_background_texture_path != "":
 			background_texture_path = event_data.event_background_texture_path
 	
 	if background_texture_path != "":
@@ -406,7 +428,7 @@ func queue_end_turn(immediacy: int = CombatEndTurnScript.END_TURN_QUEUE_IMMEDIAC
 		end_turn_object = CombatEndTurnScript.new(self, %Hand, immediacy)
 		end_turn_object.wait()
 		end_turn_button.disabled = true
-	elif immediacy > end_turn_object.end_turn_queue_value:
+	elif immediacy > end_turn_object.end_turn_queue_immediacy:
 		# higher priority end turn, replace the old with a newer one
 		end_turn_object.disable()	# stop the old one working
 		end_turn_object = CombatEndTurnScript.new(self, %Hand, immediacy)

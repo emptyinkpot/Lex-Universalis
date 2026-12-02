@@ -91,6 +91,11 @@ func _on_map_location_button_up(map_location: MapLocation):
 			ActionGenerator.generate_visit_location(map_location.location_data.location_id)
 	
 func _on_map_location_selected(location_data: LocationData):
+	# 读档时如果当前节点已完成，直接打开地图允许继续选路。
+	if Global.player_data.player_values.get("location_completed", false):
+		can_travel = true
+		show_map()
+		return
 	# disable travel mode
 	can_travel = false
 	hide_map()
@@ -100,17 +105,26 @@ func _on_combat_started(_event_id: String):
 
 func _on_combat_ended():
 	can_travel = true
+	if not Global.is_end_of_run():
+		Global.player_data.player_values["location_completed"] = true
+		FileLoader.autosave()
 
 func _on_chest_opened():
 	can_travel = true
+	Global.player_data.player_values["location_completed"] = true
+	FileLoader.autosave()
 
 func _on_shop_opened():
 	can_travel = true
+	Global.player_data.player_values["location_completed"] = true
+	FileLoader.autosave()
 
 func _on_dialogue_ended():
 	var player: Player = Global.get_player()
 	if player.is_alive():
 		can_travel = true
+		Global.player_data.player_values["location_completed"] = true
+		FileLoader.autosave()
 		show_map()
 	else:
 		hide_map()
