@@ -74,7 +74,7 @@ func clear_locations() -> void:
 
 func show_map():
 	populate_locations()
-	visible = true
+	LayoutService.present_overlay(self)
 
 func hide_map():
 	visible = false

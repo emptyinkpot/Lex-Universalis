@@ -54,11 +54,19 @@ func clear_cards():
 	for child in card_container.get_children():
 		child.queue_free()
 
-func _on_card_hovered(_card: Card):
-	pass
+func _on_card_hovered(card: Card):
+	if is_instance_valid(card) and is_instance_valid(card.pivot):
+		card.z_index = 20
+		var tw: Tween = create_tween()
+		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card.pivot, "scale", Vector2(1.08, 1.08), 0.12)
 
-func _on_card_unhovered(_card: Card):
-	pass
+func _on_card_unhovered(card: Card):
+	if is_instance_valid(card) and is_instance_valid(card.pivot):
+		card.z_index = 0
+		var tw: Tween = create_tween()
+		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card.pivot, "scale", Vector2.ONE, 0.12)
 
 func _on_card_selected(card: Card):
 	if card_mode == CARD_MODES.SELECT:
@@ -95,8 +103,8 @@ func _on_back_button_up():
 
 func set_card_mode(_card_mode: int) -> void:
 	card_mode = _card_mode
-	
-	visible = true
+
+	LayoutService.present_overlay(self)
 	card_picking_label.visible = false
 	back_button.visible = false
 	confirm_button.visible = false

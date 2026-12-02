@@ -8,14 +8,20 @@ extends Control
 
 func _ready():
 	Signals.combat_started.connect(_on_combat_started)
+	Signals.run_started.connect(_on_run_started)
+	Signals.run_ended.connect(_on_run_ended)
 
 	Signals.map_location_selected.connect(_on_map_location_selected)
 	continue_button.button_up.connect(_on_continue_button_up)
 
 func _on_map_location_selected(_location_data: LocationData):
+	if _location_data == null or Global.player_data.player_values.get("location_completed", false):
+		visible = false
+		clear_rest_actions()
+		return
 	if _location_data.location_type == LocationData.LOCATION_TYPES.REST_SITE:
-		visible = true
 		populate_rest_actions()
+		LayoutService.present_overlay(self)
 	else:
 		visible = false
 		clear_rest_actions()
@@ -68,9 +74,19 @@ func _on_combat_started(_event_id: String):
 	clear_rest_actions()
 
 func _on_continue_button_up():
+	visible = false
 	if not Global.is_end_of_run():
+		Global.player_data.player_values["location_completed"] = true
+		FileLoader.autosave()
 		map.can_travel = true
 		map.show_map()
 	else:
-		visible = false
 		Signals.run_victory.emit()
+
+func _on_run_started():
+	visible = false
+	clear_rest_actions()
+
+func _on_run_ended():
+	visible = false
+	clear_rest_actions()

@@ -55,11 +55,11 @@ const HAND_CARD_ROTATION_CURVE_MULTIPLIER: float = 5.0 # 竖屏轻度扇形倾�
 @export var hand_card_y_offset_curve: Curve = preload("res://assets/curves/hand_y_curve.tres")
 const HAND_CARD_Y_OFFSET_CURVE_MULTIPLIER: float = 16.0 # 竖屏轻度弧形高度差
 
-const CARD_WIDTH: float = 144.0 # how big the Card asset is. NOTE: Update this if you update Card's size at all
-const CARD_SEPERATION_WIDTH: float = CARD_WIDTH * .75 # how far apart each card should be from one another. Generally between .5 to 1X the card width
+const CARD_WIDTH: float = 156.0 # 与 Card.tscn 宽度保持一致
+const CARD_SEPERATION_WIDTH: float = 122.0 # 标准卡距，手牌过多时按容器相对宽度自动收缩
 
-const MIDDLE_OFFSET: float = CARD_WIDTH / 2
-var middle: float = 0.0 # recalculated in tween_hand based on current container size
+const MIDDLE_OFFSET: float = 0.0
+var middle: float = 0.0 # 运行时按 Hand.size.x * 0.5 计算
 
 # y offsets for when the player hovers over a card
 const CARD_UNHOVERED_HEIGHT = 0.0
@@ -114,6 +114,7 @@ func _ready():
 	background_button.button_up.connect(_on_background_button_up)
 	if is_instance_valid(hand_size_exceeded_rect):
 		hand_size_exceeded_rect.visible = false
+	resized.connect(tween_hand)
 
 
 func _process(_delta: float) -> void:
@@ -128,69 +129,54 @@ func _process(_delta: float) -> void:
 	
 ## Recalculates the transforms of Card objects in hand and tweens them to their new positions.
 func tween_hand():
-	middle = (size.x / 2.0) - MIDDLE_OFFSET
+	# 基于 Hand 容器的相对坐标居中算法：无论手牌 1~10 张或窗口缩放，始终严格水平对称居中、垂直锚定在手牌区中下部。
+	var container_size: Vector2 = size
+	if container_size.x <= 1.0:
+		container_size = Vector2(680.0, 280.0)
+	middle = container_size.x * 0.5
+	var base_y: float = clampf(container_size.y * 0.56, 114.0, maxf(114.0, container_size.y - 108.0))
+
 	var cards_in_hand: Array[Card] = get_player_hand_cards()
-	
-	### Figure out the number of cards in hand for figuring out offsets. Picking cards will adjust this number
+
 	var hand_card_count: int = len(cards_in_hand)
 	var picked_card_count: int = 0
 	if current_card_pick_action != null:
 		picked_card_count = len(current_card_pick_action.picked_cards)
 		hand_card_count -= picked_card_count
-	
-	### Calculate dimensions of all the cards in player hand and a modified card seperation value
-	var all_cards_width := CARD_SEPERATION_WIDTH * hand_card_count
-	var card_x_seperation: float = CARD_SEPERATION_WIDTH
-	hand_size_exceeded_rect.color = HAND_NOT_EXCEEDED_COLOR # used for debugging
 
-	# throttle seperation width of cards if it begins to exceed the size of the Hand container
-	var hand_width: float = size.x
-	if all_cards_width > hand_width:
-		card_x_seperation *= (size.x / all_cards_width) # make the seperation a proportion of the exceeded size and the size of the Hand container
-		hand_size_exceeded_rect.color = HAND_EXCEEDED_COLOR
-	
-	### Recalculate new positions/rotations for each card and tween them
-	var hand_index: int = 0	# counter for number of cards in hand
-	var pick_index: int = 0 # counter for number of cards picked
-	
+	var usable_width: float = maxf(120.0, container_size.x - CARD_WIDTH - 24.0)
+	var card_x_seperation: float = CARD_SEPERATION_WIDTH
+	if hand_card_count > 1:
+		card_x_seperation = minf(CARD_SEPERATION_WIDTH, usable_width / float(hand_card_count - 1))
+
+	var hand_index: int = 0
+	var pick_index: int = 0
+
 	for card in cards_in_hand:
-		# values of rotation and position after calculations
-		var new_position: Vector2 = Vector2()
+		var new_position: Vector2 = Vector2.ZERO
 		var new_rot: float = 0.0
-		
-		# figure out if the card is in hand or picked
+
 		var is_card_in_hand: bool = true
 		if current_card_pick_action != null:
 			if current_card_pick_action.picked_cards.has(card.card_data):
 				is_card_in_hand = false
-		
-		# calculate new transforms
+
 		if is_card_in_hand:
-			if hand_card_count == 1:
-				# a single card in hand is made to be in middle with an offset, looks weird otherwise
-				new_rot = 0
-				new_position = Vector2(middle + (CARD_WIDTH / 2), 0)
+			if hand_card_count <= 1:
+				new_rot = 0.0
+				new_position = Vector2(middle, base_y)
 			else:
-				# rotation
-				new_rot = 0
-				var rotation_multiplier: float = hand_card_rotation_curve.sample(1.0 / (hand_card_count - 1) * hand_index)
-				new_rot = HAND_CARD_ROTATION_CURVE_MULTIPLIER * rotation_multiplier
-				# y position
-				var card_y_offset: float = hand_card_y_offset_curve.sample(1.0 / (hand_card_count - 1) * hand_index)
-				card_y_offset *= HAND_CARD_Y_OFFSET_CURVE_MULTIPLIER
-				# x position
-				var card_index_offset: float = float(hand_index) - (float(hand_card_count) / 2.0) + 1.0
-				var card_x_offset: float = middle + (card_x_seperation * card_index_offset)
-				# final position
-				new_position = Vector2(card_x_offset, card_y_offset)
-			
+				var centered_idx: float = float(hand_index) - float(hand_card_count - 1) * 0.5
+				var norm: float = centered_idx / (float(hand_card_count - 1) * 0.5)
+				new_rot = norm * minf(5.5, 1.5 * float(hand_card_count - 1))
+				var arch_y: float = (norm * norm) * minf(16.0, 4.0 * float(hand_card_count - 1))
+				new_position = Vector2(middle + centered_idx * card_x_seperation, base_y + arch_y)
 			hand_index += 1
 		else:
-			# card not in hand
-			new_position = Vector2(middle + CARD_SEPERATION_WIDTH * CARD_PICK_POSITIONS[picked_card_count - 1][pick_index], CARD_PICK_Y_OFFSET)
-			new_rot = 0
+			var pick_sep: float = minf(CARD_SEPERATION_WIDTH, usable_width / float(maxi(1, picked_card_count)))
+			new_position = Vector2(middle + pick_sep * CARD_PICK_POSITIONS[picked_card_count - 1][pick_index], CARD_PICK_Y_OFFSET)
+			new_rot = 0.0
 			pick_index += 1
-		
 		# 正在拖动或瞄准的牌暂不拉回，避免和交互打架
 		if card == _dragging_card or card == current_selected_card:
 			continue

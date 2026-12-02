@@ -19,8 +19,8 @@ func _on_card_pick_requested(card_pick_action: ActionBasePickCards):
 	if card_pick_action != null:
 		if card_pick_action.get_card_pick_type() == ActionBasePickCards.CARD_PICK_TYPES.DRAFT:
 			current_card_pick_action = card_pick_action
-			visible = true
 			populate_cards(card_pick_action.get_pickable_cards())
+			LayoutService.present_overlay(self)
 		
 
 func _on_card_pick_confirmed():
@@ -44,11 +44,19 @@ func clear_cards():
 	for child in card_container.get_children():
 		child.queue_free()
 
-func _on_card_hovered(_card: Card):
-	pass
+func _on_card_hovered(card: Card):
+	if is_instance_valid(card) and is_instance_valid(card.pivot):
+		card.z_index = 20
+		var tw: Tween = create_tween()
+		tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card.pivot, "scale", Vector2(1.12, 1.12), 0.12)
 
-func _on_card_unhovered(_card: Card):
-	pass
+func _on_card_unhovered(card: Card):
+	if is_instance_valid(card) and is_instance_valid(card.pivot):
+		card.z_index = 0
+		var tw: Tween = create_tween()
+		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(card.pivot, "scale", Vector2.ONE, 0.12)
 
 func _on_card_selected(card: Card):
 	if current_card_pick_action != null:

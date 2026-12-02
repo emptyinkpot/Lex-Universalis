@@ -28,7 +28,9 @@ func _ready():
 	
 	Signals.reward_grant_requested.connect(_on_reward_grant_requested)
 	Signals.reward_clear_requested.connect(_on_reward_clear_requested)
-	
+	Signals.run_started.connect(_on_run_started)
+	Signals.run_ended.connect(_on_run_ended)
+
 	continue_button.button_up.connect(_on_continue_button_up)
 
 #region Reward Display
@@ -192,14 +194,35 @@ func _on_combat_started(_event_id: String):
 	add_location_rewards()
 
 func _on_combat_ended():
+	var player_node: Player = Global.get_player()
+	if player_node == null or not player_node.is_alive():
+		visible = false
+		return
 	if not Global.is_end_of_run():
-		visible = true
 		populate_reward_display()
+		_style_reward_buttons()
+		LayoutService.present_overlay(self)
 
 func _on_chest_opened():
-	visible = true
 	# rewards will have been populated elsewhere, display them
 	populate_reward_display()
+	_style_reward_buttons()
+	LayoutService.present_overlay(self)
+
+func _style_reward_buttons() -> void:
+	for child in reward_container.get_children():
+		if child is Button:
+			var btn := child as Button
+			btn.custom_minimum_size = Vector2(0.0, 62.0)
+			LayoutService.style_action_button(btn, Color(0.16, 0.20, 0.29, 0.96), Color(0.56, 0.72, 0.94, 0.85), Color(0.23, 0.29, 0.42, 1.0), 12, 20)
+
+func _on_run_started():
+	visible = false
+	clear_rewards()
+
+func _on_run_ended():
+	visible = false
+	clear_rewards()
 
 func _on_continue_button_up():
 	visible = false

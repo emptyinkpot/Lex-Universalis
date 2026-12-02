@@ -84,11 +84,11 @@ _data = {
 }
 
 [node name="Player" type="Control" groups=["players"]]
-custom_minimum_size = Vector2(200, 144)
+custom_minimum_size = Vector2(220, 210)
 layout_mode = 3
 anchors_preset = 0
-offset_right = 200.0
-offset_bottom = 144.0
+offset_right = 220.0
+offset_bottom = 210.0
 script = ExtResource("1_hkgmy")
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]
@@ -102,7 +102,7 @@ offset_right = 40.0
 offset_bottom = 40.0
 
 [node name="Sprite" type="Sprite2D" parent="Visible"]
-position = Vector2(64, 48)
+position = Vector2(110, 84)
 texture = ExtResource("2_snepv")
 
 [node name="LayeredHealthBar" parent="Visible/Sprite" instance=ExtResource("3_ef7si")]
@@ -118,10 +118,10 @@ offset_bottom = 64.0
 visible = false
 layout_mode = 3
 anchors_preset = 0
-offset_left = -40.0
-offset_top = -64.0
-offset_right = 168.0
-offset_bottom = -40.0
+offset_left = 10.0
+offset_top = -8.0
+offset_right = 210.0
+offset_bottom = 24.0
 
 [node name="TextureRect" type="TextureRect" parent="Visible/IncomingDamage"]
 layout_mode = 0
@@ -141,13 +141,13 @@ offset_bottom = 39.0
 text = "15"
 
 [node name="FadeContainer" type="Node2D" parent="Visible"]
-position = Vector2(64, -96)
+position = Vector2(110, 16)
 
 [node name="Block" type="Sprite2D" parent="Visible"]
 visible = false
 self_modulate = Color(0.188235, 0.188235, 0.188235, 1)
-position = Vector2(128, 88)
-scale = Vector2(0.25, 0.25)
+position = Vector2(26, 158)
+scale = Vector2(0.26, 0.26)
 texture = ExtResource("2_snepv")
 
 [node name="BlockAmount" type="Label" parent="Visible/Block"]
@@ -162,10 +162,10 @@ vertical_alignment = 1
 
 [node name="StatusContainer" type="GridContainer" parent="Visible"]
 layout_mode = 0
-offset_left = -16.0
-offset_top = 144.0
-offset_right = 24.0
-offset_bottom = 184.0
+offset_left = 20.0
+offset_top = 176.0
+offset_right = 200.0
+offset_bottom = 208.0
 columns = 6
 
 [node name="CustomUIContainer" type="Control" parent="Visible"]

@@ -18,7 +18,9 @@ func _ready():
 	Signals.card_purchased.connect(_on_card_purchased)
 	Signals.artifact_purchased.connect(_on_artifact_purchased)
 	Signals.consumable_purchased.connect(_on_consumable_purchased)
-	
+	Signals.run_started.connect(_on_run_started)
+	Signals.run_ended.connect(_on_run_ended)
+
 	continue_button.button_up.connect(_on_continue_button_up)
 
 func populate_shop() -> void:
@@ -119,8 +121,25 @@ func _on_combat_started(_event_id: String):
 	clear_shop()
 
 func _on_shop_opened():
-	visible = true
 	populate_shop()
+	_update_shop_header_and_fit()
+	LayoutService.present_overlay(self)
+
+func _update_shop_header_and_fit() -> void:
+	var header := get_node_or_null("ShopHeaderLabel") as Label
+	if header and Global.player_data != null:
+		header.text = "商店   |   金币: " + str(Global.player_data.player_money)
+	# 防止商品卡过多时横向撑出 720 竖屏：根据卡片数量自动等比缩放
+	var count: int = card_container.get_child_count()
+	if count > 0:
+		var available_w: float = 650.0
+		var total_w: float = float(count) * 156.0 + float(maxi(0, count - 1)) * 10.0
+		var s: float = clampf(available_w / maxf(1.0, total_w), 0.55, 1.0)
+		for child in card_container.get_children():
+			if child is Control:
+				var c := child as Control
+				c.scale = Vector2(s, s)
+				c.custom_minimum_size = Vector2(156.0 * s, 250.0 * s)
 
 func _on_card_purchased(_card_data: CardData):
 	_repopulate_shop_after_actions_ended()
@@ -135,18 +154,30 @@ func _repopulate_shop_after_actions_ended() -> void:
 	if ActionHandler.actions_being_performed:
 		await ActionHandler.actions_ended
 	populate_shop()
+	_update_shop_header_and_fit()
 
 func _on_continue_button_up():
+	visible = false
 	# increment the act and potentially generate a new one
 	if Global.is_end_of_act():
 		if not Global.is_end_of_run():
 			ActionGenerator.generate_next_act()
-	
+
 	if not Global.is_end_of_run():
+		Global.player_data.player_values["location_completed"] = true
+		FileLoader.autosave()
+		map.can_travel = true
 		map.show_map()
 	else:
-		visible = false
 		Signals.run_victory.emit()
 
 func _on_map_location_selected(_location_data: LocationData):
 	visible = false
+
+func _on_run_started():
+	visible = false
+	clear_shop()
+
+func _on_run_ended():
+	visible = false
+	clear_shop()

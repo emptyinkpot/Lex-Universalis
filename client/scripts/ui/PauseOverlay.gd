@@ -34,7 +34,7 @@ func _on_forfeit_run_button_pressed() -> void:
 	Global.end_run(Global.RUN_ENDS.LOSS)
 
 func _on_game_paused() -> void:
-	visible = true
+	LayoutService.present_overlay(self)
 
 func _on_game_unpaused() -> void:
 	visible = false

@@ -115,6 +115,10 @@ func _on_map_location_selected(location_data: LocationData):
 
 func update_combat_display():
 	energy_count.text = str(Global.player_data.player_energy) + "/" + str(Global.player_data.player_energy_max)
+	var energy_bar := energy.get_node_or_null("EnergyBar") as ProgressBar
+	if energy_bar:
+		energy_bar.max_value = maxf(1.0, float(Global.player_data.player_energy_max))
+		energy_bar.value = clampf(float(Global.player_data.player_energy), 0.0, energy_bar.max_value)
 	draw_pile_button.text = "抽牌堆\n" + str(len(Global.player_data.player_draw))
 	discard_pile_button.text = "弃牌堆\n" + str(len(Global.player_data.player_discard))
 	exhaust_pile_button.text = "消耗堆\n" + str(len(Global.player_data.player_exhaust))
