@@ -162,6 +162,8 @@ func add_status_effect_charges(status_effect_object_id: String, charge_amount: i
 			status_effect.update_status_charge_display()
 	
 	update_health_bar(false)
+	if status_effect_data != null and status_effect_data.status_effect_is_visible:
+		Signals.combatant_status_applied.emit(self, status_effect_data, charge_amount)
 	
 	Signals.enemy_intent_changed.emit()	# update enemy intent in case statuses affect them
 
@@ -195,6 +197,8 @@ func add_new_status_effect(status_effect_object_id: String, charge_amount: int, 
 			status_effect.update_status_charge_display()
 	
 	update_health_bar(false)
+	if status_effect_data != null and status_effect_data.status_effect_is_visible:
+		Signals.combatant_status_applied.emit(self, status_effect_data, charge_amount)
 	
 	Signals.enemy_intent_changed.emit()	# update enemy intent in case statuses affect them
 

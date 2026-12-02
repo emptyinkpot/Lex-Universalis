@@ -11,6 +11,7 @@ func perform_action():
 	for action_interceptor_processor in action_interceptor_processors:
 		if parent_combatant != null:
 			parent_combatant.play_attack_animation()
+			Signals.combatant_attacked.emit(parent_combatant, targets)
 		
 		var damage: int = action_interceptor_processor.get_shadowed_action_values("damage", 0)
 		var delay: float = action_interceptor_processor.get_shadowed_action_values("time_delay", 0.25)

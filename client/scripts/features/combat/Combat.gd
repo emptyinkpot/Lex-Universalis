@@ -81,7 +81,7 @@ func _ready():
 	vfx_controller.name = "CombatVfxController"
 	add_child(vfx_controller)
 	var battle_layout := get_node_or_null("BattleLayout") as Control
-	vfx_controller.setup(battle_layout)
+	vfx_controller.setup(battle_layout, draw_pile_button, discard_pile_button, exhaust_pile_button)
 
 	targeting_arrow = TargetingArrowScript.new()
 	targeting_arrow.name = "TargetingArrow"

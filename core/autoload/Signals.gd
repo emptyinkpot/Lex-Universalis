@@ -124,6 +124,8 @@ signal combatant_block_added(base_combatant: BaseCombatant)
 signal combatant_block_broken(base_combatant: BaseCombatant)	# the combatant has had their block broken through. Not emitted if bypassed damage
 signal combatant_blocked(base_combatant: BaseCombatant, damage_blocked: int)	# combatant fully blocked an attack
 signal combatant_damaged(base_combatant: BaseCombatant, unblocked_damage: int)	# a combatant has taken health damage. Cannot be 0
+signal combatant_attacked(attacker: BaseCombatant, targets: Array)	# 战斗单位发起攻击动作，供表现层播放蓄力/突进/斩击
+signal combatant_status_applied(combatant: BaseCombatant, status_effect_data: StatusEffectData, charge_delta: int)	# 状态层数增减时通知表现层
 
 signal energy_added(energy_amount: int)	# when the player gains energy not at start of turn
 

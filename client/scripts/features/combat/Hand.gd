@@ -402,6 +402,7 @@ func _emit_cast_streak(card: Card, origin_global: Vector2, target_enemy: Enemy) 
 	elif is_instance_valid(player) and is_instance_valid(player.sprite):
 		dest_global = player.sprite.global_position
 	combat.vfx_controller.play_card_cast_streak(origin_global, dest_global, accent)
+	combat.vfx_controller.play_card_cast_ghost(origin_global, dest_global, card.card_data)
 
 func _try_play_or_prompt_card(card: Card) -> void:
 	### playing
@@ -795,6 +796,11 @@ func draw_cards(card_number: int, hand_card_count_max: int = PlayerData.PLAYER_D
 		
 		var card: Card = create_cards([card_data])[0]
 		card_data_to_hand_card[card.card_data] = card
+		if is_instance_valid(combat) and is_instance_valid(combat.draw_pile_button):
+			var draw_rect: Rect2 = combat.draw_pile_button.get_global_rect()
+			card.pivot.global_position = draw_rect.position + draw_rect.size * 0.5
+			card.pivot.scale = Vector2(0.25, 0.25)
+			card.pivot.rotation_degrees = -18.0
 		
 		drawn_cards.append(card)
 		
